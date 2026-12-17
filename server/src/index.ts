@@ -17,12 +17,25 @@ app.use(
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
+const allowedOrigins = new Set(
+  [env.FRONTEND_URL, "https://audit-app-eight-theta.vercel.app", "http://localhost:3000"]
+    .filter(Boolean)
+    .map((u) => u!.trim().replace(/\/+$/, ""))
+);
+
 app.use(
   cors({
-    origin: env.FRONTEND_URL,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin.trim().replace(/\/+$/, ""))) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
     credentials: true,
   })
 );
+
 app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
