@@ -4,19 +4,22 @@ import { redis } from "../config/redis.js";
 
 export const healthRouter = Router();
 
+const withTimeout = <T>(p: Promise<T>, ms = 3000): Promise<T> =>
+  Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+
 healthRouter.get("/", async (_req, res) => {
   let db = false;
   let redisOk = false;
 
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await withTimeout(prisma.$queryRaw`SELECT 1`);
     db = true;
   } catch {
     db = false;
   }
 
   try {
-    redisOk = (await redis.ping()) === "PONG";
+    redisOk = (await withTimeout(redis.ping())) === "PONG";
   } catch {
     redisOk = false;
   }
