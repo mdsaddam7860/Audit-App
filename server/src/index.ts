@@ -1,0 +1,47 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import cookieParser from "cookie-parser";
+import { env } from "./config/env.js";
+import { logger } from "./config/logger.js";
+import { healthRouter } from "./routes/health.js";
+import { authRouter } from "./routes/auth.js";
+import { auditsRouter } from "./routes/audits.js";
+import { adminRouter } from "./routes/admin.js";
+import { startAuditWorker } from "./queue/auditQueue.js";
+
+const app = express();
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+app.use(
+  cors({
+    origin: env.FRONTEND_URL,
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: "2mb" }));
+app.use(cookieParser());
+
+app.use("/api/health", healthRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/audits", auditsRouter);
+app.use("/api/admin", adminRouter);
+
+const worker = startAuditWorker();
+
+const server = app.listen(env.PORT, () => {
+  logger.info(`VisionAudit Express API listening on http://localhost:${env.PORT}`);
+});
+
+async function shutdown() {
+  logger.info("Shutting down gracefully...");
+  await worker.close();
+  server.close(() => process.exit(0));
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

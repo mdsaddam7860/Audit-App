@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum AuditType {
+  UNIFIED
+  SINGLE
+}
+
+enum AuditStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String?
+  passwordHash String?
+  role         Role      @default(MEMBER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastLoginAt  DateTime?
+  lastActiveAt DateTime?
+
+  audits       Audit[]
+  activityLogs ActivityLog[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model InviteAllowlist {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  role      Role     @default(MEMBER)
+  invitedBy String?
+  createdAt DateTime @default(now())
+}
+
+model Audit {
+  id               String      @id @default(cuid())
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type             AuditType   @default(UNIFIED)
+  inputs           Json
+  status           AuditStatus @default(QUEUED)
+  overallScore     Int?
+  resultJson       Json?
+  pdfKey           String?
+  screenshotKeys   Json?
+  errorMessage     String?
+  geminiTokensIn   Int         @default(0)
+  geminiTokensOut  Int         @default(0)
+  estimatedCostUsd Float       @default(0)
+  durationMs       Int?
+  deletedAt        DateTime?
+  createdAt        DateTime    @default(now())
+  completedAt      DateTime?
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model ActivityLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String
+  resourceType String?
+  resourceId   String?
+  ip           String?
+  userAgent    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
