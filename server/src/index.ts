@@ -40,13 +40,14 @@ app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
 app.use("/api/health", healthRouter);
+app.use("/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/audits", auditsRouter);
 app.use("/api/admin", adminRouter);
 
 const worker = startAuditWorker();
 
-const server = app.listen(env.PORT, () => {
+const server = app.listen(env.PORT || 8080, () => {
   logger.info(`VisionAudit Express API listening on http://localhost:${env.PORT}`);
 });
 
