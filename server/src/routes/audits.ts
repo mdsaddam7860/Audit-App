@@ -108,9 +108,11 @@ auditsRouter.post("/:id/reaudit", requireRole("ADMIN", "MEMBER"), async (req, re
     return;
   }
 
+  const id = String(req.params.id);
   const existing = await prisma.audit.findFirst({
-    where: { id: req.params.id, deletedAt: null },
+    where: { id, deletedAt: null },
   });
+
   if (!existing) {
     res.status(404).json({ error: "Original audit not found" });
     return;
