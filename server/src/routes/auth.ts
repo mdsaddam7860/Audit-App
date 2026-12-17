@@ -49,10 +49,11 @@ authRouter.post("/login", async (req, res) => {
   const token = signSessionToken(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: env.NODE_ENV === "production" ? "none" : "lax",
     secure: env.NODE_ENV === "production",
     maxAge: 8 * 60 * 60 * 1000,
   });
+
 
   await logActivity({
     userId: user.id,
