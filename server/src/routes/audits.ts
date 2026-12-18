@@ -8,6 +8,12 @@ import { checkAuditRateLimit } from "../lib/rateLimit.js";
 import { getPrivateObjectBuffer, getPrivateSignedUrl } from "../lib/storage.js";
 import { logActivity } from "../lib/activity.js";
 import { auditQueue } from "../queue/auditQueue.js";
+import { validateExternalUrl } from "../security/ssrf.js";
+
+
+
+
+
 
 export const auditsRouter = Router();
 auditsRouter.use(requireAuth);
@@ -64,6 +70,28 @@ auditsRouter.get("/", async (req, res) => {
 });
 
 auditsRouter.post("/", requireRole("ADMIN", "MEMBER"), async (req, res) => {
+
+  const CHANNEL_KEYS = ["website", "instagram", "facebook", "gmb", "youtube", "linkedin"] as const;
+
+  const channelTargets: Record<string, string> = {};
+  for (const key of CHANNEL_KEYS) {
+    const val = req.body?.[key];
+    if (typeof val === "string" && val.trim()) {
+      channelTargets[key] = val.trim();
+    }
+  }
+
+  for (const [channel, rawTarget] of Object.entries(channelTargets)) {
+    if (/^https?:\/\//i.test(rawTarget)) {
+      const check = await validateExternalUrl(rawTarget);
+      if (!check.ok) {
+        return res.status(400).json({
+          error: `Invalid ${channel} target blocked by SSRF policy: ${check.reason ?? "blocked"}`,
+        });
+      }
+    }
+  }
+
   const rl = await checkAuditRateLimit(req.user!.id, req.ip || "unknown");
   if (!rl.ok) {
     res.status(429).json({ error: rl.reason });
@@ -279,4 +307,26 @@ auditsRouter.get("/:id/screenshots/:file", async (req, res) => {
   } catch {
     res.status(404).json({ error: "Screenshot unavailable in storage" });
   }
+});
+
+
+auditsRouter.post("/:id/cancel", async (req, res) => {
+  const { id } = req.params;
+  const audit = await prisma.audit.findUnique({ where: { id } });
+  if (!audit) {
+    return res.status(404).json({ error: "Audit not found" });
+  }
+  if (audit.status === "DONE" || audit.status === "FAILED") {
+    return res.status(409).json({ error: `Cannot cancel audit in ${audit.status} state` });
+  }
+
+  const updated = await prisma.audit.update({
+    where: { id },
+    data: {
+      status: "FAILED",
+      errorMessage: "Cancelled by user",
+    },
+  });
+
+  return res.json({ id: updated.id, status: updated.status, errorMessage: updated.errorMessage });
 });

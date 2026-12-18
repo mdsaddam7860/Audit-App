@@ -12,37 +12,84 @@ const s3 = new S3Client({
   },
 });
 
+function inferContentTypeFromKey(key: string): string {
+  const lower = key.toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  return "application/octet-stream";
+}
+
+function normalizeObjectKey(keyOrUrl: string): string {
+  const trimmed = keyOrUrl.trim();
+  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+    return trimmed.replace(/^\/+/, "");
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    let path = parsed.pathname.replace(/^\/+/, "");
+    if (env.S3_BUCKET && path.startsWith(`${env.S3_BUCKET}/`)) {
+      path = path.slice(env.S3_BUCKET.length + 1);
+    }
+    return path;
+  } catch {
+    return trimmed.replace(/^\/+/, "");
+  }
+}
+
 export async function uploadPrivateObject(key: string, body: Buffer, contentType: string): Promise<string> {
+  const normalizedKey = normalizeObjectKey(key);
   await s3.send(
     new PutObjectCommand({
       Bucket: env.S3_BUCKET,
-      Key: key,
+      Key: normalizedKey,
       Body: body,
       ContentType: contentType,
     })
   );
-  return key;
+  return normalizedKey;
 }
 
 export async function getPrivateObjectBuffer(key: string): Promise<{ buffer: Buffer; contentType: string }> {
+  const normalizedKey = normalizeObjectKey(key);
   const res = await s3.send(
     new GetObjectCommand({
       Bucket: env.S3_BUCKET,
-      Key: key,
+      Key: normalizedKey,
     })
   );
   const bytes = await res.Body?.transformToByteArray();
   if (!bytes) throw new Error("Empty object body");
+
+  const contentType =
+    res.ContentType && res.ContentType !== "application/octet-stream"
+      ? res.ContentType
+      : inferContentTypeFromKey(normalizedKey);
+
   return {
     buffer: Buffer.from(bytes),
-    contentType: res.ContentType || "application/octet-stream",
+    contentType,
   };
 }
 
+export async function getPrivateObjectDataUri(key: string, maxBytes = 2_500_000): Promise<string | undefined> {
+  try {
+    const { buffer, contentType } = await getPrivateObjectBuffer(key);
+    if (buffer.length === 0 || buffer.length > maxBytes) return undefined;
+    const mime = contentType.startsWith("image/") ? contentType : inferContentTypeFromKey(key);
+    return `data:${mime};base64,${buffer.toString("base64")}`;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getPrivateSignedUrl(key: string, downloadFilename?: string): Promise<string> {
+  const normalizedKey = normalizeObjectKey(key);
   const cmd = new GetObjectCommand({
     Bucket: env.S3_BUCKET,
-    Key: key,
+    Key: normalizedKey,
     ...(downloadFilename
       ? { ResponseContentDisposition: `attachment; filename="${downloadFilename}"` }
       : {}),

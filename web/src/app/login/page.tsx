@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("admin@yourcompany.com");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState("Admin123456!");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -19,8 +19,10 @@ export default function LoginPage() {
     try {
       await api.post("/api/auth/login", { email, password });
       router.push("/audit");
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Login failed");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Unexpected request failure";
+      setError(message);
     } finally {
       setLoading(false);
     }

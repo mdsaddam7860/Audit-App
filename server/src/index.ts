@@ -9,6 +9,9 @@ import { authRouter } from "./routes/auth.js";
 import { auditsRouter } from "./routes/audits.js";
 import { adminRouter } from "./routes/admin.js";
 import { startAuditWorker } from "./queue/auditQueue.js";
+import { csrfGuard } from "./middleware/csrf.js";
+
+
 
 const app = express();
 
@@ -38,12 +41,13 @@ app.use(
 
 app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
-
+app.use("/api", csrfGuard);
 app.use("/api/health", healthRouter);
 app.use("/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/audits", auditsRouter);
 app.use("/api/admin", adminRouter);
+
 
 const worker = startAuditWorker();
 

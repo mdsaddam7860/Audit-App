@@ -5,13 +5,41 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, API_URL } from "@/lib/api";
 
+interface AuditHistoryItem {
+  id: string;
+  status: string;
+  pdfKey?: string | null;
+  createdAt?: string | null;
+  inputs?: Record<string, unknown> | null;
+  overallScore?: number | null;
+}
+
 export default function HistoryPage() {
   const router = useRouter();
-  const [items, setItems] = useState<any[]>([]);
   const [q, setQ] = useState("");
+  const [err, setError] = useState("");
+  const [items, setItems] = useState<AuditHistoryItem[]>([]);
 
   useEffect(() => {
-    api.get("/api/audits", { params: { q } }).then((res) => setItems(res.data.items || []));
+    let active = true;
+
+    async function run() {
+      try {
+        api
+          .get("/api/audits", { params: { q } })
+          .then((res) => setItems(res.data.items || []));
+      } catch (err: unknown) {
+        if (!active) return;
+        const message =
+          err instanceof Error ? err.message : "Unexpected request failure";
+        setError(message);
+      }
+    }
+
+    void run();
+    return () => {
+      active = false;
+    };
   }, [q]);
 
   async function handleReaudit(auditId: string) {
@@ -47,16 +75,23 @@ export default function HistoryPage() {
           <tbody className="divide-y divide-slate-800/70">
             {items.map((a) => (
               <tr key={a.id} className="hover:bg-slate-900/40">
-                <td className="px-4 py-3 text-slate-300">{String(a.createdAt).slice(0, 16).replace("T", " ")}</td>
+                <td className="px-4 py-3 text-slate-300">
+                  {String(a.createdAt).slice(0, 16).replace("T", " ")}
+                </td>
                 <td className="px-4 py-3 text-slate-200 max-w-xs truncate">
-                  {Object.values(a.inputs || {}).filter(Boolean).join(", ")}
+                  {Object.values(a.inputs || {})
+                    .filter(Boolean)
+                    .join(", ")}
                 </td>
                 <td className="px-4 py-3 text-sky-300">{a.status}</td>
                 <td className="px-4 py-3 font-semibold text-white">
                   {a.overallScore != null ? `${a.overallScore}/100` : "—"}
                 </td>
                 <td className="px-4 py-3 text-right space-x-3">
-                  <Link href={`/audit/${a.id}`} className="text-sky-400 hover:underline">
+                  <Link
+                    href={`/audit/${a.id}`}
+                    className="text-sky-400 hover:underline"
+                  >
                     View
                   </Link>
                   <button
@@ -70,7 +105,10 @@ export default function HistoryPage() {
                     {a.status === "FAILED" ? "Retry" : "Re-audit"}
                   </button>
                   {a.pdfKey && (
-                    <a href={`${API_URL}/api/audits/${a.id}/pdf`} className="text-emerald-400 hover:underline">
+                    <a
+                      href={`${API_URL}/api/audits/${a.id}/pdf`}
+                      className="text-emerald-400 hover:underline"
+                    >
                       PDF
                     </a>
                   )}

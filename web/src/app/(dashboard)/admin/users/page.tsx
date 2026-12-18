@@ -3,11 +3,44 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
+interface AdminUser {
+  id: string;
+  email: string;
+  role: string;
+  isActive?: boolean;
+  _count?: { audits?: number };
+}
+
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
-  useEffect(() => {
-    api.get("/api/admin/users").then((res) => setUsers(res.data.users || []));
-  }, []);
+  const [err, setError] = useState("");
+  const [users, setUsers] = useState<AdminUser[]>([]);
+
+  useEffect(
+    () => {
+      let active = true;
+
+      async function run() {
+        try {
+          api
+            .get("/api/admin/users")
+            .then((res) => setUsers(res.data.users || []));
+        } catch (err: unknown) {
+          if (!active) return;
+          const message =
+            err instanceof Error ? err.message : "Unexpected request failure";
+          setError(message);
+        }
+      }
+
+      void run();
+      return () => {
+        active = false;
+      };
+    },
+    [
+      /* [] for admin/*, [q] for history */
+    ]
+  );
 
   return (
     <div className="space-y-6">
@@ -26,9 +59,15 @@ export default function AdminUsersPage() {
             {users.map((u) => (
               <tr key={u.id}>
                 <td className="px-4 py-3 text-white">{u.email}</td>
-                <td className="px-4 py-3 text-sky-300 font-semibold">{u.role}</td>
-                <td className="px-4 py-3">{u.isActive ? "Active" : "Deactivated"}</td>
-                <td className="px-4 py-3 text-slate-300">{u._count?.audits ?? 0}</td>
+                <td className="px-4 py-3 text-sky-300 font-semibold">
+                  {u.role}
+                </td>
+                <td className="px-4 py-3">
+                  {u.isActive ? "Active" : "Deactivated"}
+                </td>
+                <td className="px-4 py-3 text-slate-300">
+                  {u._count?.audits ?? 0}
+                </td>
               </tr>
             ))}
           </tbody>

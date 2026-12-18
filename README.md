@@ -1,39 +1,28 @@
-# VisionAudit — Express + Node.js Backend & Next.js 15 UI
+# VisionAudit
 
-Full-stack TypeScript edition:
-- **`server/`** — Express.js + TypeScript + Prisma + PostgreSQL + BullMQ + Redis + Playwright + Gemini (`@google/genai`) + Cheerio + PDFKit + S3/MinIO private storage + JWT httpOnly cookie Auth & RBAC.
-- **`web/`** — Next.js 15 (App Router, Tailwind CSS, Axios) pure UI consuming the Express API.
-- **`docker-compose.yml`** — Runs only infrastructure (`postgres`, `redis`, `minio`) so you can run `server` and `web` directly in VS Code with hot-reload.
+Internal full-stack digital presence audit platform (Express + TypeScript + Prisma, Playwright, Redis pub/sub, multi-provider AI, Next.js, and agency PDF reports).
 
-## Quick Start in VS Code
+## Local Development
+1. Start Postgres and Redis:
+   ```bash
+   docker compose up -d postgres redis
+   ```
+2. Configure environment variables (`server/.env` and `web/.env.local`).
+3. Install dependencies and run Prisma migrations:
+   ```bash
+   cd server
+   npm ci
+   npx prisma migrate deploy
+   npm run build
+   ```
+4. Run unit tests:
+   ```bash
+   node --test dist/__tests__/*.test.js
+   ```
 
-### 1. Start Infrastructure (Postgres, Redis, MinIO)
-```bash
-docker compose up -d
-```
-
-### 2. Configure Environment
-```bash
-cp .env.example server/.env
-echo "NEXT_PUBLIC_API_URL=http://localhost:4000" > web/.env.local
-```
-Edit `server/.env` and set your rotated `GEMINI_API_KEY`.
-
-### 3. Run Express Backend (VS Code Terminal 1)
-```bash
-cd server
-npm install
-npx prisma db push
-npx prisma db seed
-npx playwright install chromium
-npm run dev
-```
-Backend runs at `http://localhost:4000` (health check: `http://localhost:4000/api/health`).
-
-### 4. Run Next.js Frontend (VS Code Terminal 2)
-```bash
-cd web
-npm install
-npm run dev
-```
-Frontend runs at `http://localhost:3000`. Sign in with your seeded admin credentials from `server/.env` (`admin@yourcompany.com` / `Admin123456!`).
+## Docs
+- Architecture: `docs/ARCHITECTURE.md`
+- Security: `docs/SECURITY.md`
+- API (OpenAPI): `docs/API.md`
+- Runbook: `docs/RUNBOOK.md`
+- Changelog: `docs/CHANGELOG.md`
