@@ -7,11 +7,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  ADMIN
-  MEMBER
-  VIEWER
-}
+export type Role = "SUPER_ADMIN" | "ADMIN" | "MEMBER" | "VIEWER";
+
 
 enum AuditType {
   UNIFIED

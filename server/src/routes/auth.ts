@@ -5,6 +5,10 @@ import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
 import { logActivity } from "../lib/activity.js";
 import { requireAuth, SESSION_COOKIE_NAME, signSessionToken } from "../middleware/auth.js";
+import { issueCsrfToken } from "../middleware/csrf.js";
+
+
+
 
 export const authRouter = Router();
 
@@ -75,4 +79,8 @@ authRouter.post("/logout", requireAuth, async (req, res) => {
 
 authRouter.get("/me", requireAuth, (req, res) => {
   res.json({ user: req.user });
+});
+authRouter.get("/csrf", (_req, res) => {
+  const csrfToken = issueCsrfToken(res);
+  return res.json({ csrfToken });
 });

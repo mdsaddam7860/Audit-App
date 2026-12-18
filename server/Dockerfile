@@ -1,23 +1,12 @@
-FROM mcr.microsoft.com/playwright:v1.50.0-noble
+FROM mcr.microsoft.com/playwright:v1.49.1-noble
 
 WORKDIR /app
-
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
-COPY prisma ./prisma
-RUN npx prisma generate
-
-COPY tsconfig.json ./
-COPY src ./src
+COPY . .
 RUN npm run build
 
 ENV NODE_ENV=production
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npx playwright-core install --with-deps chromium
-
-
-
-CMD ["sh", "-c", "npx prisma db push && npm run db:seed && node dist/index.js"]
+EXPOSE 4000
+CMD ["node", "dist/index.js"]
