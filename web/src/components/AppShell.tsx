@@ -18,6 +18,13 @@ import {
 import { api } from "@/lib/api";
 import { NotificationsBell } from "@/components/NotificationsBell";
 
+const NAV_ITEMS = [
+  { href: "/audits/new", label: "New Audit" },
+  { href: "/audits/compare", label: "Compare" },
+  { href: "/clients", label: "Clients" },
+  { href: "/schedules", label: "Schedules" },
+];
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -67,36 +74,66 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
 
             <nav className="hidden md:flex items-center gap-1 text-sm">
-              <Link href="/audits/new" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60">
+              <Link
+                href="/audits/new"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60"
+              >
                 New Audit
               </Link>
-              <Link href="/history" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+              <Link
+                href="/history"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+              >
                 <History className="h-4 w-4" /> History
               </Link>
-              <Link href="/audits/compare" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+              <Link
+                href="/audits/compare"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+              >
                 <GitCompare className="h-4 w-4" /> Compare
               </Link>
-              <Link href="/clients" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+              <Link
+                href="/clients"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+              >
                 <Building2 className="h-4 w-4" /> Clients
               </Link>
-              <Link href="/schedules" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+              <Link
+                href="/schedules"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+              >
                 <CalendarClock className="h-4 w-4" /> Schedules
               </Link>
-              <Link href="/usage" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+              <Link
+                href="/usage"
+                className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+              >
                 <BarChart3 className="h-4 w-4" /> Usage
               </Link>
               {user.role === "ADMIN" && (
                 <>
-                  <Link href="/admin/users" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                  <Link
+                    href="/admin/users"
+                    className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+                  >
                     <Users className="h-4 w-4" /> Users
                   </Link>
-                  <Link href="/admin/activity" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                  <Link
+                    href="/admin/activity"
+                    className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+                  >
                     <Activity className="h-4 w-4" /> Activity
                   </Link>
-                  <Link href="/admin/usage" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                  <Link
+                    href="/admin/usage"
+                    className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+                  >
                     <BarChart3 className="h-4 w-4" /> Team Usage
                   </Link>
-                  <Link href="/admin/settings" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                  <Link
+                    href="/admin/settings"
+                    className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5"
+                  >
                     <Settings className="h-4 w-4" /> Settings
                   </Link>
                 </>
@@ -107,7 +144,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-3">
             <NotificationsBell />
             <div className="text-right hidden sm:block">
-              <p className="text-xs font-medium text-white">{user.name || user.email}</p>
+              <p className="text-xs font-medium text-white">
+                {user.name || user.email}
+              </p>
               <p className="text-[11px] text-sky-400 uppercase">{user.role}</p>
             </div>
             <button
@@ -120,7 +159,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">{children}</main>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+        {children}
+      </main>
     </div>
   );
 }
