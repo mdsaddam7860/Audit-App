@@ -48,7 +48,10 @@ app.use("/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/audits", auditsRouter);
 app.use("/api/admin", adminRouter);
+
+// Example mount order in server/src/index.ts
 app.use("/api", phase3Router);
+app.use("/api/audits", auditsRouter);
 
 
 const worker = startAuditWorker();
