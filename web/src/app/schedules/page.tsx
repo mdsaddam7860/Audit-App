@@ -1,148 +1,223 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/apiClient";
-
-interface ScheduleItem {
-  id: string;
-  businessName?: string;
-  cadence: "WEEKLY" | "MONTHLY" | string;
-  enabled: boolean;
-  nextRunAt?: string | null;
-}
+import { AppShell } from "@/components/AppShell";
+import {
+  createSchedule,
+  fetchClients,
+  fetchSchedules,
+  type ClientRecord,
+  type ScheduleRecord,
+} from "@/lib/phase3Api";
 
 export default function SchedulesPage() {
-  const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
-  const [businessName, setBusinessName] = useState("");
-  const [cadence, setCadence] = useState<"WEEKLY" | "MONTHLY">("WEEKLY");
+  const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
+  const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadSchedules() {
-    try {
-      const res = await apiFetch<{ schedules?: ScheduleItem[] }>("/schedules");
-      setSchedules(res.schedules || []);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load schedules."
-      );
-    }
-  }
+  const [clientId, setClientId] = useState("");
+  const [frequency, setFrequency] = useState<"weekly" | "monthly" | "custom">(
+    "weekly"
+  );
+  const [cronExpression, setCronExpression] = useState("");
+  const [timezone, setTimezone] = useState("Asia/Kolkata");
 
   useEffect(() => {
     let active = true;
-
-    async function run() {
+    async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const res = await apiFetch<{ schedules?: ScheduleItem[] }>(
-          "/schedules"
-        );
-        if (active) setSchedules(res.schedules || []);
+        const [scheds, clientList] = await Promise.all([
+          fetchSchedules(),
+          fetchClients(),
+        ]);
+        if (active) {
+          setSchedules(scheds);
+          setClients(clientList);
+          if (clientList.length > 0) {
+            setClientId((prev) => prev || clientList[0].id);
+          }
+        }
       } catch (err) {
         if (active) {
           setError(
             err instanceof Error ? err.message : "Failed to load schedules."
           );
         }
+      } finally {
+        if (active) setLoading(false);
       }
     }
-
-    void run();
+    void load();
     return () => {
       active = false;
     };
   }, []);
 
-  async function handleCreate(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!clientId.trim()) return;
+    setSubmitting(true);
     setError(null);
     try {
-      await apiFetch("/schedules", {
-        method: "POST",
-        body: JSON.stringify({ businessName: businessName.trim(), cadence }),
+      const created = await createSchedule({
+        clientId: clientId.trim(),
+        frequency,
+        cronExpression: frequency === "custom" ? cronExpression.trim() : undefined,
+        timezone: timezone.trim() || "UTC",
       });
-      setBusinessName("");
-      await loadSchedules();
+      setSchedules((prev) => [created, ...prev]);
+      setCronExpression("");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to create schedule."
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
+  const clientNameById = new Map(clients.map((c) => [c.id, c.name]));
+
   return (
-    <main className="mx-auto max-w-5xl p-6 text-slate-100 space-y-5">
-      <h1 className="text-xl font-semibold text-white">
-        Recurring Audit Schedules
-      </h1>
+    <AppShell>
+      <div className="space-y-6">
+        <header className="border-b border-slate-800 pb-4">
+          <h1 className="text-2xl font-semibold text-white">Audit Schedules</h1>
+          <p className="text-sm text-slate-400">
+            Configure recurring weekly, monthly, or custom cron audit runs.
+          </p>
+        </header>
 
-      <form
-        onSubmit={(e) => void handleCreate(e)}
-        className="flex flex-wrap gap-3 rounded-lg border border-slate-800 bg-slate-950 p-4"
-      >
-        <input
-          required
-          value={businessName}
-          onChange={(e) => setBusinessName(e.target.value)}
-          placeholder="Business name"
-          className="flex-1 min-w-[220px] rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
-        />
-        <select
-          value={cadence}
-          onChange={(e) => setCadence(e.target.value as "WEEKLY" | "MONTHLY")}
-          className="rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="rounded-xl border border-slate-800 bg-slate-950 p-5 space-y-4"
         >
-          <option value="WEEKLY">Weekly</option>
-          <option value="MONTHLY">Monthly</option>
-        </select>
-        <button
-          type="submit"
-          className="rounded bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-500"
-        >
-          Create Schedule
-        </button>
-      </form>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Client
+              </label>
+              {clients.length > 0 ? (
+                <select
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  placeholder="Client ID"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+                />
+              )}
+            </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
-        >
-          {error}
-        </div>
-      )}
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Frequency
+              </label>
+              <select
+                value={frequency}
+                onChange={(e) =>
+                  setFrequency(
+                    e.target.value as "weekly" | "monthly" | "custom"
+                  )
+                }
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+              >
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="custom">Custom Cron</option>
+              </select>
+            </div>
 
-      <div className="glass-panel rounded-2xl overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
-            <tr>
-              <th className="px-4 py-3">Business</th>
-              <th className="px-4 py-3">Cadence</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Next Run</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/70">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Timezone
+              </label>
+              <input
+                type="text"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+              />
+            </div>
+          </div>
+
+          {frequency === "custom" && (
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                5-Field Cron Expression
+              </label>
+              <input
+                type="text"
+                required
+                value={cronExpression}
+                onChange={(e) => setCronExpression(e.target.value)}
+                placeholder="0 9 * * 1"
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-sm text-white"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {submitting ? "Creating..." : "Create Schedule"}
+          </button>
+        </form>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-800 bg-rose-950/60 px-4 py-3 text-sm text-rose-200"
+          >
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-slate-400">Loading schedules...</p>
+        ) : schedules.length === 0 ? (
+          <p className="text-sm text-slate-400">No schedules configured yet.</p>
+        ) : (
+          <div className="space-y-3">
             {schedules.map((s) => (
-              <tr key={s.id}>
-                <td className="px-4 py-3 text-white">
-                  {s.businessName || s.id}
-                </td>
-                <td className="px-4 py-3 font-mono text-xs text-sky-300">
-                  {s.cadence}
-                </td>
-                <td className="px-4 py-3 text-slate-300">
-                  {s.enabled ? "Enabled" : "Paused"}
-                </td>
-                <td className="px-4 py-3 text-slate-400">
-                  {s.nextRunAt
-                    ? String(s.nextRunAt).slice(0, 16).replace("T", " ")
-                    : "—"}
-                </td>
-              </tr>
+              <div
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-white">
+                    {clientNameById.get(s.clientId) ?? s.clientId}
+                  </p>
+                  <p className="font-mono text-xs text-slate-400">
+                    {s.frequency} · {s.cronExpression} · {s.timezone}
+                  </p>
+                </div>
+                <span className="rounded-full border border-slate-700 px-2.5 py-0.5 text-xs text-teal-300">
+                  {s.paused ? "PAUSED" : "ACTIVE"}
+                </span>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+        )}
       </div>
-    </main>
+    </AppShell>
   );
 }

@@ -1,47 +1,34 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiFetch } from "@/lib/apiClient";
+import { AppShell } from "@/components/AppShell";
+import { fetchAuditCompare, type CompareAuditRecord } from "@/lib/phase3Api";
 
-interface CompareAuditSummary {
-  id: string;
-  businessName?: string;
-  status: string;
-  overallScore?: number | null;
-  createdAt?: string;
-  scores?: Record<string, number>;
-}
-
-interface CompareResponse {
-  audits: CompareAuditSummary[];
-}
-
-function CompareAuditsContent() {
-  const searchParams = useSearchParams();
-  const idsParam = searchParams.get("ids") ?? "";
-  const [idsInput, setIdsInput] = useState(idsParam);
-  const [audits, setAudits] = useState<CompareAuditSummary[]>([]);
+export default function CompareAuditsPage() {
+  const [idsInput, setIdsInput] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("ids") ?? "";
+  });
+  const [loading, setLoading] = useState(() => Boolean(idsInput.trim()));
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [audits, setAudits] = useState<CompareAuditRecord[]>([]);
 
-  async function loadComparison(rawIds: string) {
+  async function runCompare(rawIds: string) {
     const ids = rawIds
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (ids.length < 2) {
-      setError("Enter at least two comma-separated audit IDs to compare.");
+    if (!ids.length) {
+      setAudits([]);
+      setError(null);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<CompareResponse>(
-        `/audits/compare?ids=${encodeURIComponent(ids.join(","))}`
-      );
-      setAudits(data.audits || []);
+      const rows = await fetchAuditCompare(ids);
+      setAudits(rows);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to compare audits."
@@ -52,133 +39,125 @@ function CompareAuditsContent() {
   }
 
   useEffect(() => {
-    const ids = idsParam
+    const initialIds = idsInput
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (ids.length < 2) return;
+    if (!initialIds.length) return;
 
-    let active = true;
-
-    async function run() {
-      try {
-        const data = await apiFetch<CompareResponse>(
-          `/audits/compare?ids=${encodeURIComponent(ids.join(","))}`
-        );
-        if (active) {
-          setAudits(data.audits || []);
+    let cancelled = false;
+    fetchAuditCompare(initialIds)
+      .then((rows) => {
+        if (!cancelled) {
           setError(null);
+          setAudits(rows);
         }
-      } catch (err) {
-        if (active) {
+      })
+      .catch((err) => {
+        if (!cancelled) {
           setError(
             err instanceof Error ? err.message : "Failed to compare audits."
           );
         }
-      }
-    }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    void run();
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [idsParam]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const scores = audits
+    .map((a) => a.overallScore)
+    .filter((s): s is number => typeof s === "number");
+  const delta =
+    scores.length >= 2 ? scores[0] - scores[scores.length - 1] : null;
 
   return (
-    <main className="mx-auto max-w-5xl p-6 text-slate-100 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div>
-          <h1 className="text-xl font-semibold text-white">Compare Audits</h1>
-          <p className="text-xs text-slate-400">
-            Side-by-side score comparison across historical runs.
-          </p>
-        </div>
-        <Link
-          href="/history"
-          className="rounded border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-900"
+    <AppShell>
+      <div className="space-y-6">
+        <header className="border-b border-slate-800 pb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold text-white">
+              Compare Audits
+            </h1>
+            <p className="text-sm text-slate-400">
+              Compare scores and completion status across up to 5 audit runs.
+            </p>
+          </div>
+          {delta !== null && (
+            <span className="font-mono text-sm rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-teal-300 tabular-nums">
+              Delta: {delta >= 0 ? `+${delta}` : delta} pts
+            </span>
+          )}
+        </header>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runCompare(idsInput);
+          }}
+          className="flex flex-wrap gap-3"
         >
-          Back to History
-        </Link>
-      </header>
+          <input
+            type="text"
+            value={idsInput}
+            onChange={(e) => setIdsInput(e.target.value)}
+            placeholder="Paste comma-separated audit IDs (e.g. id1,id2)"
+            className="flex-1 min-w-[260px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {loading ? "Comparing..." : "Compare"}
+          </button>
+        </form>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void loadComparison(idsInput);
-        }}
-        className="flex flex-wrap gap-3 rounded-lg border border-slate-800 bg-slate-950 p-4"
-      >
-        <input
-          value={idsInput}
-          onChange={(e) => setIdsInput(e.target.value)}
-          placeholder="audit_id_1, audit_id_2"
-          className="flex-1 min-w-[240px] rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white font-mono"
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-500 disabled:opacity-50"
-        >
-          {loading ? "Comparing..." : "Compare"}
-        </button>
-      </form>
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-800 bg-rose-950/60 px-4 py-3 text-sm text-rose-200"
+          >
+            {error}
+          </div>
+        )}
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
-        >
-          {error}
-        </div>
-      )}
-
-      {audits.length > 0 && (
-        <div className="glass-panel rounded-2xl overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
-              <tr>
-                <th className="px-4 py-3">Audit ID</th>
-                <th className="px-4 py-3">Business</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Overall Score</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {audits.map((a) => (
-                <tr key={a.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-sky-300">
-                    <Link
-                      href={`/audits/${encodeURIComponent(a.id)}`}
-                      className="hover:underline"
-                    >
-                      {a.id}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-white">
-                    {a.businessName || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-slate-300">{a.status}</td>
-                  <td className="px-4 py-3 font-mono text-white tabular-nums">
-                    {a.overallScore != null ? `${a.overallScore}/100` : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </main>
-  );
-}
-
-export default function CompareAuditsPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-6 text-sm text-slate-400">Loading comparison...</div>
-      }
-    >
-      <CompareAuditsContent />
-    </Suspense>
+        {audits.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {audits.map((audit) => (
+              <div
+                key={audit.id}
+                className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/audits/${encodeURIComponent(audit.id)}`}
+                    className="font-mono text-xs text-sky-400 hover:underline truncate"
+                  >
+                    {audit.id}
+                  </Link>
+                  <span className="text-xs text-slate-400">{audit.status}</span>
+                </div>
+                <p className="font-mono text-2xl font-semibold text-white tabular-nums">
+                  {typeof audit.overallScore === "number"
+                    ? `${audit.overallScore}/100`
+                    : "N/A"}
+                </p>
+                {audit.completedAt && (
+                  <p className="text-xs text-slate-400">
+                    Completed: {new Date(audit.completedAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
