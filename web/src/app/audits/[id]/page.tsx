@@ -1,12 +1,20 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-
 import { useAuditProgress } from "@/hooks/useAuditProgress";
 import { apiFetch } from "@/lib/apiClient";
-import { useSearchParams } from "next/navigation";
+import { ChecklistPanel, type ChecklistRow } from "@/components/ChecklistPanel";
+import {
+  createShareLink,
+  fetchChecklist,
+  updateChecklistItem,
+  type ShareLinkResponse,
+} from "@/lib/phase3Api";
+
 const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api"
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:4000/api"
 ).replace(/\/+$/, "");
 const apiBase = API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`;
 
@@ -27,12 +35,20 @@ export default function AuditProgressPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const searchParams = useSearchParams();
   const [auditId, setAuditId] = useState("");
   const [audit, setAudit] = useState<AuditRecord | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busyAction, setBusyAction] = useState<"cancel" | "retry" | null>(null);
+  const [busyAction, setBusyAction] = useState<"cancel" | "retry" | "share" | null>(
+    null
+  );
+  const [shareLink, setShareLink] = useState<ShareLinkResponse | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const [checklist, setChecklist] = useState<ChecklistRow[]>([]);
+  const [checklistLoading, setChecklistLoading] = useState(false);
+  const [checklistError, setChecklistError] = useState<string | null>(null);
+
   const [toast] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return new URLSearchParams(window.location.search).get("toast") ===
@@ -96,6 +112,33 @@ export default function AuditProgressPage({
 
   const isTerminal = TERMINAL_STATUSES.has(effectiveStatus);
 
+  useEffect(() => {
+    if (!auditId || !isTerminal) return;
+    let active = true;
+
+    async function loadChecklist() {
+      setChecklistLoading(true);
+      setChecklistError(null);
+      try {
+        const rows = await fetchChecklist(auditId);
+        if (active) setChecklist(rows);
+      } catch (err) {
+        if (active) {
+          setChecklistError(
+            err instanceof Error ? err.message : "Failed to load checklist."
+          );
+        }
+      } finally {
+        if (active) setChecklistLoading(false);
+      }
+    }
+
+    void loadChecklist();
+    return () => {
+      active = false;
+    };
+  }, [auditId, isTerminal]);
+
   const computedElapsedSec = (() => {
     if (audit?.startedAt && audit?.completedAt) {
       const startMs = new Date(audit.startedAt).getTime();
@@ -154,6 +197,54 @@ export default function AuditProgressPage({
     }
   }
 
+  async function handleGenerateShareLink() {
+    if (!auditId) return;
+    setBusyAction("share");
+    setActionError(null);
+    setCopied(false);
+    try {
+      const created = await createShareLink(auditId);
+      setShareLink(created);
+      setActionMessage("Shareable report link generated.");
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to generate share link."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    if (!shareLink?.url) return;
+    try {
+      await navigator.clipboard.writeText(shareLink.url);
+      setCopied(true);
+    } catch {
+      setActionError("Clipboard copy failed; copy the URL manually.");
+    }
+  }
+
+  async function handleChecklistStatusChange(
+    itemId: string,
+    status: ChecklistRow["status"]
+  ) {
+    if (!auditId) return;
+    const previous = checklist;
+    setChecklist((prev) =>
+      prev.map((row) => (row.id === itemId ? { ...row, status } : row))
+    );
+    setChecklistError(null);
+    try {
+      await updateChecklistItem(auditId, itemId, status);
+    } catch (err) {
+      setChecklist(previous);
+      setChecklistError(
+        err instanceof Error ? err.message : "Failed to update checklist item."
+      );
+    }
+  }
+
   return (
     <main className="mx-auto max-w-4xl p-6 text-slate-100 space-y-5">
       {toast && (
@@ -178,6 +269,17 @@ export default function AuditProgressPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {effectiveStatus === "DONE" && auditId && (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleGenerateShareLink()}
+              className="rounded border border-sky-700 bg-sky-950/50 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-900/60 disabled:opacity-40"
+            >
+              {busyAction === "share" ? "Generating..." : "Share Link"}
+            </button>
+          )}
+
           {canDownloadPdf && auditId && (
             <a
               href={pdfHref}
@@ -213,6 +315,29 @@ export default function AuditProgressPage({
           )}
         </div>
       </header>
+
+      {shareLink?.url && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-sky-800 bg-sky-950/40 px-4 py-2.5 text-xs">
+          <div className="min-w-0 flex-1">
+            <span className="text-sky-300 font-medium mr-2">Share URL:</span>
+            <span className="font-mono text-slate-100 break-all">
+              {shareLink.url}
+            </span>
+            {shareLink.expiresAt && (
+              <span className="ml-2 text-slate-400">
+                (expires {String(shareLink.expiresAt).slice(0, 10)})
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyShareLink()}
+            className="rounded border border-sky-700 px-2.5 py-1 text-sky-200 hover:bg-sky-900/60"
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      )}
 
       {progress.status === "UNREACHABLE" && !isTerminal && (
         <div
@@ -274,6 +399,15 @@ export default function AuditProgressPage({
           </div>
         ))}
       </section>
+
+      {isTerminal && (
+        <ChecklistPanel
+          items={checklist}
+          loading={checklistLoading}
+          error={checklistError}
+          onStatusChange={handleChecklistStatusChange}
+        />
+      )}
     </main>
   );
 }
