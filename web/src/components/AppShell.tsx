@@ -16,6 +16,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { NotificationsBell } from "@/components/NotificationsBell";
 
 export interface SessionUser {
   id: string;
@@ -103,7 +104,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <NotificationsBell />
             <div className="text-right hidden sm:block">
               <p className="text-xs font-medium text-white">{user.name || user.email}</p>
               <p className="text-[11px] text-sky-400 uppercase">{user.role}</p>
