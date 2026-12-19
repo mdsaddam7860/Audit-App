@@ -9,6 +9,14 @@ export interface ShareLinkResponse {
   expiresAt?: string;
 }
 
+export interface NotificationItem {
+  id: string;
+  title?: string;
+  message: string;
+  read: boolean;
+  createdAt?: string | null;
+}
+
 export async function createShareLink(auditId: string): Promise<ShareLinkResponse> {
   return apiFetch<ShareLinkResponse>(
     `/audits/${encodeURIComponent(auditId)}/share`,
@@ -35,4 +43,24 @@ export async function updateChecklistItem(
       body: JSON.stringify({ status }),
     }
   );
+}
+
+export async function fetchNotifications(): Promise<NotificationItem[]> {
+  const res = await apiFetch<{
+    items?: NotificationItem[];
+    notifications?: NotificationItem[];
+  }>("/notifications");
+  return res.items ?? res.notifications ?? [];
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await apiFetch(`/notifications/${encodeURIComponent(id)}/read`, {
+    method: "PATCH",
+  });
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await apiFetch("/notifications/read-all", {
+    method: "POST",
+  });
 }
