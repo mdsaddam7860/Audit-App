@@ -18,7 +18,15 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await api.post("/api/auth/login", { email, password });
-      router.push("/audit");
+      const nextParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
+      const dest =
+        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+          ? nextParam
+          : "/audits/new";
+      router.push(dest);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Unexpected request failure";

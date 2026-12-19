@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const RAW_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api").replace(/\/+$/, "");
+const RAW_BASE = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:4000/api"
+).replace(/\/+$/, "");
 const API_BASE = RAW_BASE.endsWith("/api") ? RAW_BASE : `${RAW_BASE}/api`;
-
-
-
 
 export type AuditStep =
   | "queued"
@@ -21,13 +22,13 @@ export interface AuditProgressItem {
   id: string;
   auditId: string;
   type:
-  | "channel_started"
-  | "channel_progress"
-  | "channel_done"
-  | "channel_failed"
-  | "audit_done"
-  | "audit_failed"
-  | "audit_cancelled";
+    | "channel_started"
+    | "channel_progress"
+    | "channel_done"
+    | "channel_failed"
+    | "audit_done"
+    | "audit_failed"
+    | "audit_cancelled";
   channel?: string;
   step?: AuditStep;
   percent?: number;
@@ -71,7 +72,6 @@ export function useAuditProgress(auditId: string, apiBaseUrl = ""): UseAuditProg
         const startedAt = startedAtRef.current ?? Date.now();
         startedAtRef.current = startedAt;
         setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
-
       }
     }, 1000);
     return () => clearInterval(timer);
@@ -81,7 +81,6 @@ export function useAuditProgress(auditId: string, apiBaseUrl = ""): UseAuditProg
     if (!auditId) return;
 
     let es: EventSource | null = null;
-
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
     let pollDelayMs = 2000;
     let disposed = false;
@@ -181,8 +180,6 @@ export function useAuditProgress(auditId: string, apiBaseUrl = ""): UseAuditProg
       es = new EventSource(`${base}/audits/${encodeURIComponent(auditId)}/events`, {
         withCredentials: true,
       });
-
-
 
       es.onopen = () => {
         if (!disposed && !terminalRef.current) {

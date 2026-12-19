@@ -3,7 +3,18 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sparkles, History, Users, Activity, BarChart3, LogOut } from "lucide-react";
+import {
+  Sparkles,
+  History,
+  Users,
+  Activity,
+  BarChart3,
+  Settings,
+  LogOut,
+  GitCompare,
+  Building2,
+  CalendarClock,
+} from "lucide-react";
 import { api } from "@/lib/api";
 
 export interface SessionUser {
@@ -44,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-6">
-            <Link href="/audit" className="flex items-center gap-2.5">
+            <Link href="/audits/new" className="flex items-center gap-2.5">
               <div className="h-8 w-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center">
                 <Sparkles className="h-4 w-4 text-sky-400" />
               </div>
@@ -55,11 +66,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
 
             <nav className="hidden md:flex items-center gap-1 text-sm">
-              <Link href="/audit" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60">
+              <Link href="/audits/new" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60">
                 New Audit
               </Link>
               <Link href="/history" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
                 <History className="h-4 w-4" /> History
+              </Link>
+              <Link href="/audits/compare" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                <GitCompare className="h-4 w-4" /> Compare
+              </Link>
+              <Link href="/clients" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                <Building2 className="h-4 w-4" /> Clients
+              </Link>
+              <Link href="/schedules" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                <CalendarClock className="h-4 w-4" /> Schedules
+              </Link>
+              <Link href="/usage" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                <BarChart3 className="h-4 w-4" /> Usage
               </Link>
               {user.role === "ADMIN" && (
                 <>
@@ -71,6 +94,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                   <Link href="/admin/usage" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
                     <BarChart3 className="h-4 w-4" /> Team Usage
+                  </Link>
+                  <Link href="/admin/settings" className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 flex items-center gap-1.5">
+                    <Settings className="h-4 w-4" /> Settings
                   </Link>
                 </>
               )}

@@ -25,13 +25,12 @@ export default function HistoryPage() {
 
     async function run() {
       try {
-        api
-          .get("/api/audits", { params: { q } })
-          .then((res) => setItems(res.data.items || []));
-      } catch (err: unknown) {
+        const res = await api.get("/api/audits", { params: { q } });
+        if (active) setItems(res.data.items || []);
+      } catch (caught: unknown) {
         if (!active) return;
         const message =
-          err instanceof Error ? err.message : "Unexpected request failure";
+          caught instanceof Error ? caught.message : "Unexpected request failure";
         setError(message);
       }
     }
@@ -43,11 +42,17 @@ export default function HistoryPage() {
   }, [q]);
 
   async function handleReaudit(auditId: string) {
-    const { data } = await api.post(`/api/audits/${auditId}/reaudit`, {
-      aiProvider: "gemini",
-      aiModel: "gemini-3.5-flash-lite",
-    });
-    router.push(`/audit/${data.id}`);
+    try {
+      const { data } = await api.post(`/api/audits/${auditId}/reaudit`, {
+        aiProvider: "gemini",
+        aiModel: "gemini-3.5-flash-lite",
+      });
+      router.push(`/audits/${encodeURIComponent(data.id)}`);
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof Error ? caught.message : "Failed to re-audit."
+      );
+    }
   }
 
   return (
@@ -61,6 +66,14 @@ export default function HistoryPage() {
           className="rounded-xl bg-slate-950/70 border border-slate-700 px-3.5 py-2 text-sm text-white"
         />
       </div>
+      {err && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
+        >
+          {err}
+        </div>
+      )}
       <div className="glass-panel rounded-2xl overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
@@ -76,7 +89,7 @@ export default function HistoryPage() {
             {items.map((a) => (
               <tr key={a.id} className="hover:bg-slate-900/40">
                 <td className="px-4 py-3 text-slate-300">
-                  {String(a.createdAt).slice(0, 16).replace("T", " ")}
+                  {String(a.createdAt ?? "").slice(0, 16).replace("T", " ")}
                 </td>
                 <td className="px-4 py-3 text-slate-200 max-w-xs truncate">
                   {Object.values(a.inputs || {})
@@ -89,7 +102,7 @@ export default function HistoryPage() {
                 </td>
                 <td className="px-4 py-3 text-right space-x-3">
                   <Link
-                    href={`/audit/${a.id}`}
+                    href={`/audits/${encodeURIComponent(a.id)}`}
                     className="text-sky-400 hover:underline"
                   >
                     View

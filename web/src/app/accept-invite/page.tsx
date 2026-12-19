@@ -3,9 +3,10 @@
 import React, { Suspense, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { useSearchParams } from "next/navigation";
+
 function AcceptInviteContent() {
   const searchParams = useSearchParams();
-  const [token, setToken] = useState(() => searchParams.get("token") ?? "");
+  const [token] = useState(() => searchParams.get("token") ?? "");
 
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -98,6 +99,7 @@ function AcceptInviteContent() {
     </main>
   );
 }
+
 export default function AcceptInvitePage() {
   return (
     <Suspense

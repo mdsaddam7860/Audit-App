@@ -4,7 +4,13 @@ export interface ApiRequestOptions extends RequestInit {
   csrfToken?: string;
 }
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
+const RAW_BASE = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:4000/api"
+).replace(/\/+$/, "");
+const API_BASE = RAW_BASE.endsWith("/api") ? RAW_BASE : `${RAW_BASE}/api`;
+
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function readCookie(name: string): string | undefined {
@@ -21,7 +27,8 @@ function readCookie(name: string): string | undefined {
 }
 
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = `${API_BASE}${normalizedPath}`;
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers ?? {});
 
@@ -29,7 +36,18 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     headers.set("Content-Type", "application/json");
   }
 
-  const csrfToken = options.csrfToken ?? (MUTATING_METHODS.has(method) ? readCookie("va_csrf") : undefined);
+  let csrfToken =
+    options.csrfToken ?? (MUTATING_METHODS.has(method) ? readCookie("va_csrf") : undefined);
+
+  if (!csrfToken && MUTATING_METHODS.has(method)) {
+    try {
+      await fetch(`${API_BASE}/auth/csrf`, { credentials: "include" });
+      csrfToken = readCookie("va_csrf");
+    } catch {
+      // let request proceed and surface backend error if any
+    }
+  }
+
   if (csrfToken && !headers.has("x-csrf-token")) {
     headers.set("x-csrf-token", csrfToken);
   }
