@@ -10,6 +10,7 @@ import { auditsRouter } from "./routes/audits.js";
 import { adminRouter } from "./routes/admin.js";
 import { startAuditWorker } from "./queue/auditQueue.js";
 import { csrfGuard } from "./middleware/csrf.js";
+import { phase3Router } from "./routes/phase3.js";
 
 
 
@@ -47,6 +48,7 @@ app.use("/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/audits", auditsRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api", phase3Router);
 
 
 const worker = startAuditWorker();
