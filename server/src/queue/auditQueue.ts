@@ -8,6 +8,13 @@ import type { AuditChannel } from "../auditors/geminiAuditor.js";
 import type { AiConfig } from "../auditors/aiAuditor.js";
 import { runAuditOrchestrator } from "../auditors/orchestrator.js";
 
+import {
+  handleAuditCompletedSideEffects,
+  recordUserNotification,
+  runDueSchedulesTick,
+} from "../phase3/automation.js";
+
+
 const QUEUE_NAME = "visionaudit-express-jobs";
 
 export interface AuditJobData {

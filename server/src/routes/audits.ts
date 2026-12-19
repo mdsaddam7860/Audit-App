@@ -3,7 +3,7 @@ import Redis from "ioredis";
 import { z } from "zod";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
-import { requireAuth, requireRole } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js"; ``
 import { checkAuditRateLimit } from "../lib/rateLimit.js";
 import { getPrivateObjectBuffer, getPrivateSignedUrl } from "../lib/storage.js";
 import { logActivity } from "../lib/activity.js";
