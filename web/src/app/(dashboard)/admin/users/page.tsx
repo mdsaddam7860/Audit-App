@@ -15,36 +15,38 @@ export default function AdminUsersPage() {
   const [err, setError] = useState("");
   const [users, setUsers] = useState<AdminUser[]>([]);
 
-  useEffect(
-    () => {
-      let active = true;
+  useEffect(() => {
+    let active = true;
 
-      async function run() {
-        try {
-          api
-            .get("/api/admin/users")
-            .then((res) => setUsers(res.data.users || []));
-        } catch (err: unknown) {
-          if (!active) return;
-          const message =
-            err instanceof Error ? err.message : "Unexpected request failure";
-          setError(message);
-        }
+    async function run() {
+      try {
+        const res = await api.get("/api/admin/users");
+        if (active) setUsers(res.data.users || []);
+      } catch (caught: unknown) {
+        if (!active) return;
+        const message =
+          caught instanceof Error ? caught.message : "Unexpected request failure";
+        setError(message);
       }
+    }
 
-      void run();
-      return () => {
-        active = false;
-      };
-    },
-    [
-      /* [] for admin/*, [q] for history */
-    ]
-  );
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-white">Team Members & Access</h1>
+      {err && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
+        >
+          {err}
+        </div>
+      )}
       <div className="glass-panel rounded-2xl overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">

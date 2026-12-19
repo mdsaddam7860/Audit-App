@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 
 type ChannelKey =
@@ -44,6 +45,7 @@ function normalizeTargets(raw?: TargetsMap): TargetsMap {
 }
 
 export default function NewAuditPage() {
+  const router = useRouter();
   const [fromId, setFromId] = useState<string | null>(null);
   const [sourceMeta, setSourceMeta] = useState<{
     id: string;
@@ -67,6 +69,7 @@ export default function NewAuditPage() {
 
     apiFetch<SourceAuditResponse>(`/audits/${encodeURIComponent(source)}`)
       .then((data) => {
+        setFromId(source);
         const nextTargets = normalizeTargets(data.targets ?? data.inputs);
         setOriginalTargets(nextTargets);
         setTargets(nextTargets);
@@ -123,9 +126,7 @@ export default function NewAuditPage() {
       if (!auditId) {
         throw new Error("Audit started, but no audit ID was returned");
       }
-      window.location.href = `/audits/${encodeURIComponent(
-        auditId
-      )}?toast=started`;
+      router.push(`/audits/${encodeURIComponent(auditId)}?toast=started`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start audit");
       setSubmitting(false);

@@ -15,41 +15,42 @@ interface MemberUsage {
 
 export default function AdminUsagePage() {
   const [members, setMembers] = useState<MemberUsage[]>([]);
-
   const [error, setError] = useState("");
 
-  useEffect(
-    () => {
-      let active = true;
+  useEffect(() => {
+    let active = true;
 
-      async function run() {
-        try {
-          api
-            .get("/api/admin/usage")
-            .then((res) => setMembers(res.data.members || []));
-        } catch (err: unknown) {
-          if (!active) return;
-          const message =
-            err instanceof Error ? err.message : "Unexpected request failure";
-          setError(message);
-        }
+    async function run() {
+      try {
+        const res = await api.get("/api/admin/usage");
+        if (active) setMembers(res.data.members || []);
+      } catch (caught: unknown) {
+        if (!active) return;
+        const message =
+          caught instanceof Error ? caught.message : "Unexpected request failure";
+        setError(message);
       }
+    }
 
-      void run();
-      return () => {
-        active = false;
-      };
-    },
-    [
-      /* [] for admin/*, [q] for history */
-    ]
-  );
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-white">
         Team Usage & Gemini Cost (30 Days)
       </h1>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
+        >
+          {error}
+        </div>
+      )}
       <div className="glass-panel rounded-2xl overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
@@ -72,7 +73,7 @@ export default function AdminUsagePage() {
                   <span className="text-rose-400">{m.failed}</span>
                 </td>
                 <td className="px-4 py-3 text-sky-300">
-                  ${Number(m.estimatedCostUsd).toFixed(4)}
+                  ${Number(m.estimatedCostUsd ?? 0).toFixed(4)}
                 </td>
               </tr>
             ))}

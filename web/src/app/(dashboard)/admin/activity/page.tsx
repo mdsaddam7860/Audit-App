@@ -15,32 +15,26 @@ export default function AdminActivityPage() {
   const [err, setError] = useState("");
   const [logs, setLogs] = useState<ActivityLog[]>([]);
 
-  useEffect(
-    () => {
-      let active = true;
+  useEffect(() => {
+    let active = true;
 
-      async function run() {
-        try {
-          api
-            .get("/api/admin/activity")
-            .then((res) => setLogs(res.data.logs || []));
-        } catch (err: unknown) {
-          if (!active) return;
-          const message =
-            err instanceof Error ? err.message : "Unexpected request failure";
-          setError(message);
-        }
+    async function run() {
+      try {
+        const res = await api.get("/api/admin/activity");
+        if (active) setLogs(res.data.logs || []);
+      } catch (caught: unknown) {
+        if (!active) return;
+        const message =
+          caught instanceof Error ? caught.message : "Unexpected request failure";
+        setError(message);
       }
+    }
 
-      void run();
-      return () => {
-        active = false;
-      };
-    },
-    [
-      /* [] for admin/*, [q] for history */
-    ]
-  );
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -53,6 +47,14 @@ export default function AdminActivityPage() {
           Export CSV
         </a>
       </div>
+      {err && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-800 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
+        >
+          {err}
+        </div>
+      )}
       <div className="glass-panel rounded-2xl overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
@@ -67,7 +69,7 @@ export default function AdminActivityPage() {
             {logs.map((l) => (
               <tr key={l.id}>
                 <td className="px-4 py-3 text-slate-400">
-                  {String(l.createdAt).slice(0, 19)}
+                  {String(l.createdAt ?? "").slice(0, 19)}
                 </td>
                 <td className="px-4 py-3 text-white">
                   {l.user?.email || "anonymous"}
