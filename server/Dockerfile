@@ -5,7 +5,7 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+RUN npx prisma generate && npm run build
 
 ENV NODE_ENV=production
 EXPOSE 4000
