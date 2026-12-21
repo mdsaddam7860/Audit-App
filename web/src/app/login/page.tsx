@@ -25,7 +25,7 @@ export default function LoginPage() {
       const dest =
         nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
           ? nextParam
-          : "/audits/new";
+          : "/";
       router.push(dest);
     } catch (err: unknown) {
       const message =

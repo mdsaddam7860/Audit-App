@@ -1,4 +1,4 @@
-import { redis } from "../config/redis.js";
+import { publishAuditEvent } from "../events/auditEvents.js";
 import { logger } from "../config/logger.js";
 import { uploadPrivateObject } from "../lib/storage.js";
 import { estimateGeminiCostUsd } from "../lib/cost.js";
@@ -21,11 +21,13 @@ function normalizeChannelUrl(channel: string, raw: string): string {
   return `https://${val}`;
 }
 
-async function publishProgress(auditId: string, percent: number, message: string, status = "RUNNING") {
-  await redis.publish(
-    `audit:progress:${auditId}`,
-    JSON.stringify({ auditId, percent, message, status })
-  );
+async function publishProgress(auditId: string, percent: number, message: string) {
+  await publishAuditEvent(auditId, {
+    type: "channel_progress",
+    step: percent >= 90 ? "scoring" : "screenshot",
+    percent,
+    message,
+  });
 }
 
 export async function runAuditOrchestrator(
@@ -106,8 +108,6 @@ export async function runAuditOrchestrator(
 
   const durationMs = Date.now() - started;
   const estimatedCostUsd = estimateGeminiCostUsd(totalIn, totalOut);
-
-  await publishProgress(auditId, 100, "Audit complete!", "DONE");
 
   return {
     auditId,

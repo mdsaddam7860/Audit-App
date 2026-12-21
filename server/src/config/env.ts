@@ -28,6 +28,33 @@ const envSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
   AUDIT_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),
   LOG_LEVEL: z.string().default("info"),
+
+  // --- Unified 4-Channel engine (Python FastAPI/Playwright/Gemini sidecar) ---
+  // Base URL (e.g. http://127.0.0.1:8000). A full endpoint URL ending in
+  // /api/audit/unified/stream or /api/audit/unified/run is also accepted.
+  // Leave empty to fall back to the legacy in-process orchestrator.
+  UNIFIED_ENGINE_URL: z
+    .string()
+    .trim()
+    .default("")
+    .refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), {
+      message: "UNIFIED_ENGINE_URL must be an http(s) URL or empty",
+    })
+    .transform((v) => v.replace(/\/+$/, "")),
+  // auto = sidecar when UNIFIED_ENGINE_URL is set, otherwise the built-in native engine.
+  ENGINE_MODE: z.enum(["auto", "native", "sidecar", "legacy"]).default("auto"),
+  // Model tried first by the native engine (the Python engine always tried gemini-3.6-flash first).
+  // Missing models are skipped automatically.
+  UNIFIED_ENGINE_MODEL: z.string().trim().default("gemini-3.6-flash"),
+  UNIFIED_ENGINE_TIMEOUT_MS: z.coerce.number().int().positive().default(600000),
+  // The sidecar does not report token usage; this flat estimate keeps the
+  // daily cost cap meaningful for unified audits.
+  UNIFIED_ENGINE_FLAT_COST_USD: z.coerce.number().min(0).default(0.05),
+
+  // --- Scheduler / notifications ---
+  ENABLE_AUDIT_SCHEDULER: z.string().default("false"),
+  AUDIT_SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(10000).default(300000),
+  SLACK_WEBHOOK_URL: z.string().trim().optional().default(""),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -1,8 +1,7 @@
-import path from "node:path";
 import type { NextConfig } from "next";
 
-// web/next.config.ts (dev/proxy example)
-const nextConfig = {
+// Dev/proxy rewrite: browser calls to /api/* are forwarded to the Express API.
+const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
@@ -12,5 +11,5 @@ const nextConfig = {
     ];
   },
 };
-export default nextConfig;
 
+export default nextConfig;

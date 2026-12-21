@@ -10,3 +10,9 @@ logs/
 *.log
 .DS_Store
 Thumbs.db
+
+.env
+.env.*
+.env-prev
+server/.env-prev
+server/.env

@@ -3,11 +3,19 @@ import Redis from "ioredis";
 import { z } from "zod";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
-import { requireAuth, requireRole } from "../middleware/auth.js"; ``
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { checkAuditRateLimit } from "../lib/rateLimit.js";
-import { getPrivateObjectBuffer, getPrivateSignedUrl } from "../lib/storage.js";
+import { getPrivateObjectBuffer, uploadPrivateObject } from "../lib/storage.js";
 import { logActivity } from "../lib/activity.js";
 import { auditQueue } from "../queue/auditQueue.js";
+import { publishAuditEvent } from "../events/auditEvents.js";
+import { renderPdfFromStoredResult } from "../auditors/unifiedOrchestrator.js";
+import { logger } from "../config/logger.js";
+import {
+  fetchEnginePdf,
+  isSafeEnginePdfFilename,
+  isUnifiedEngineConfigured,
+} from "../auditors/unifiedEngineClient.js";
 import { validateExternalUrl } from "../security/ssrf.js";
 
 
@@ -269,21 +277,90 @@ auditsRouter.get("/:id/events", async (req, res) => {
   });
 });
 
+/**
+ * Serves the audit's PDF (the Unified 10-section report for unified audits).
+ * Bytes are streamed from private storage. If the PDF could not be copied into
+ * storage when the audit finished, it is pulled from the unified engine on
+ * demand and cached back into storage.
+ */
 auditsRouter.get("/:id/pdf", async (req, res) => {
-  const audit = await prisma.audit.findFirst({ where: { id: req.params.id, deletedAt: null } });
-  if (!audit || !audit.pdfKey) {
-    res.status(404).json({ error: "PDF not available" });
-    return;
+  try {
+    const audit = await prisma.audit.findFirst({ where: { id: req.params.id, deletedAt: null } });
+    if (!audit || audit.status !== "DONE") {
+      res.status(404).json({ error: "PDF not available" });
+      return;
+    }
+
+    let buffer: Buffer | null = null;
+
+    if (audit.pdfKey) {
+      try {
+        buffer = (await getPrivateObjectBuffer(audit.pdfKey)).buffer;
+      } catch (err) {
+        logger.warn("Stored PDF unreadable; trying unified engine", { auditId: audit.id, err: String(err) });
+      }
+    }
+
+    if (!buffer && (audit.resultJson as Record<string, unknown> | null)?.engine === "unified-4-channel") {
+      try {
+        buffer = await renderPdfFromStoredResult({
+          auditId: audit.id,
+          resultJson: audit.resultJson,
+          overallScore: audit.overallScore,
+        });
+        if (buffer) {
+          const key = `audits/${audit.id}/report.pdf`;
+          await uploadPrivateObject(key, buffer, "application/pdf");
+          await prisma.audit.update({ where: { id: audit.id }, data: { pdfKey: key } });
+        }
+      } catch (err) {
+        logger.error("Could not render PDF from stored result", { auditId: audit.id, err: String(err) });
+        buffer = null;
+      }
+    }
+
+    if (!buffer && isUnifiedEngineConfigured()) {
+      const result = (audit.resultJson ?? {}) as Record<string, unknown>;
+      const filename = result.pdf_filename;
+      if (isSafeEnginePdfFilename(filename)) {
+        try {
+          buffer = await fetchEnginePdf(filename);
+          const key = `audits/${audit.id}/report.pdf`;
+          await uploadPrivateObject(key, buffer, "application/pdf");
+          if (audit.pdfKey !== key) {
+            await prisma.audit.update({ where: { id: audit.id }, data: { pdfKey: key } });
+          }
+        } catch (err) {
+          logger.error("Could not retrieve PDF from unified engine", { auditId: audit.id, err: String(err) });
+          buffer = null;
+        }
+      }
+    }
+
+    if (!buffer) {
+      res.status(404).json({ error: "PDF not available" });
+      return;
+    }
+
+    await logActivity({
+      userId: req.user!.id,
+      action: "PDF_DOWNLOADED",
+      resourceType: "Audit",
+      resourceId: audit.id,
+      ip: req.ip,
+    });
+
+    const result = (audit.resultJson ?? {}) as Record<string, unknown>;
+    const prefix = result.engine === "unified-4-channel" ? "visionaudit-unified-audit" : "visionaudit";
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Length", String(buffer.length));
+    res.setHeader("Content-Disposition", `attachment; filename="${prefix}-${audit.id}.pdf"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(buffer);
+  } catch (err) {
+    logger.error("PDF download failed", { auditId: req.params.id, err: String(err) });
+    res.status(500).json({ error: "Failed to load PDF" });
   }
-  const url = await getPrivateSignedUrl(audit.pdfKey, `visionaudit-${audit.id}.pdf`);
-  await logActivity({
-    userId: req.user!.id,
-    action: "PDF_DOWNLOADED",
-    resourceType: "Audit",
-    resourceId: audit.id,
-    ip: req.ip,
-  });
-  res.redirect(url);
 });
 
 // Stream screenshot bytes directly from S3/MinIO (fixes broken <img> cross-origin/redirect issues)
@@ -311,7 +388,7 @@ auditsRouter.get("/:id/screenshots/:file", async (req, res) => {
 
 
 auditsRouter.post("/:id/cancel", async (req, res) => {
-  const { id } = req.params;
+  const id = String(req.params.id);
   const audit = await prisma.audit.findUnique({ where: { id } });
   if (!audit) {
     return res.status(404).json({ error: "Audit not found" });
@@ -327,6 +404,12 @@ auditsRouter.post("/:id/cancel", async (req, res) => {
       errorMessage: "Cancelled by user",
     },
   });
+
+  await publishAuditEvent(id, {
+    type: "audit_cancelled",
+    step: "failed",
+    message: "Cancelled by user",
+  }).catch(() => undefined);
 
   return res.json({ id: updated.id, status: updated.status, errorMessage: updated.errorMessage });
 });

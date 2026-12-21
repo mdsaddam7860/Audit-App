@@ -226,11 +226,17 @@ export async function runDueSchedulesTick(params: {
                     ? "custom"
                     : "weekly";
 
-        // Validate stored cron config before scheduling.
-        resolveCronExpression({
-            frequency: helperFreq,
-            cronExpression: sched.cronExpression,
-        });
+        // Validate stored cron config before scheduling. A single bad schedule
+        // must not abort the whole tick.
+        try {
+            resolveCronExpression({
+                frequency: helperFreq,
+                cronExpression: sched.cronExpression,
+            });
+        } catch {
+            skipped += 1;
+            continue;
+        }
 
         const minIntervalMs =
             sched.frequency === "MONTHLY"

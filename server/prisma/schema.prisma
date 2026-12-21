@@ -184,3 +184,13 @@ model Notification {
 
   @@index([userId, read, createdAt])
 }
+
+/// Single-row (id = "default") organisation settings: white-label branding, report
+/// defaults and SMTP. The SMTP password is stored AES-256-GCM encrypted, never in `data`.
+model AppSettings {
+  id              String   @id @default("default")
+  data            Json     @default("{}")
+  smtpPasswordEnc String?
+  updatedAt       DateTime @updatedAt
+  updatedBy       String?
+}
