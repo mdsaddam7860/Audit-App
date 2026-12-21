@@ -12,6 +12,39 @@ const RAW_BASE = (
 const API_BASE = RAW_BASE.endsWith("/api") ? RAW_BASE : `${RAW_BASE}/api`;
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let cachedCsrfToken: string | null = null;
+let csrfPromise: Promise<string | undefined> | null = null;
+
+async function getCsrfToken(forceRefresh = false): Promise<string | undefined> {
+  if (!forceRefresh && cachedCsrfToken) return cachedCsrfToken;
+
+  if (!forceRefresh && typeof document !== "undefined") {
+    const cookieToken = readCookie("va_csrf");
+    if (cookieToken) {
+      cachedCsrfToken = cookieToken;
+      return cookieToken;
+    }
+  }
+
+  if (!csrfPromise) {
+    csrfPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/csrf`, { credentials: "include" });
+        if (!res.ok) return undefined;
+        const data = (await res.json().catch(() => ({}))) as { csrfToken?: string };
+        const token = data.csrfToken || (typeof document !== "undefined" ? readCookie("va_csrf") : undefined);
+        if (token) cachedCsrfToken = token;
+        return token;
+      } catch {
+        return undefined;
+      } finally {
+        csrfPromise = null;
+      }
+    })();
+  }
+
+  return csrfPromise;
+}
 
 function readCookie(name: string): string | undefined {
   if (typeof document === "undefined" || !document.cookie) return undefined;
@@ -30,34 +63,44 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${API_BASE}${normalizedPath}`;
   const method = (options.method ?? "GET").toUpperCase();
-  const headers = new Headers(options.headers ?? {});
+  const { csrfToken: explicitCsrfToken, ...fetchOptions } = options;
 
-  if (!headers.has("Content-Type") && options.body && !(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  let csrfToken =
-    options.csrfToken ?? (MUTATING_METHODS.has(method) ? readCookie("va_csrf") : undefined);
-
-  if (!csrfToken && MUTATING_METHODS.has(method)) {
-    try {
-      await fetch(`${API_BASE}/auth/csrf`, { credentials: "include" });
-      csrfToken = readCookie("va_csrf");
-    } catch {
-      // let request proceed and surface backend error if any
+  const buildHeaders = (token?: string) => {
+    const headers = new Headers(fetchOptions.headers ?? {});
+    if (!headers.has("Content-Type") && fetchOptions.body && !(fetchOptions.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
     }
+    if (token && !headers.has("x-csrf-token")) {
+      headers.set("x-csrf-token", token);
+    }
+    return headers;
+  };
+
+  let csrfToken = explicitCsrfToken;
+  if (!csrfToken && MUTATING_METHODS.has(method)) {
+    csrfToken = await getCsrfToken(false);
   }
 
-  if (csrfToken && !headers.has("x-csrf-token")) {
-    headers.set("x-csrf-token", csrfToken);
-  }
-
-  const res = await fetch(url, {
-    ...options,
+  let res = await fetch(url, {
+    ...fetchOptions,
     method,
-    headers,
+    headers: buildHeaders(csrfToken),
     credentials: "include",
   });
+
+  // If the cached token was stale/rotated on cross-origin calls, refresh once and retry
+  if (res.status === 403 && MUTATING_METHODS.has(method) && !explicitCsrfToken) {
+    cachedCsrfToken = null;
+    const refreshedToken = await getCsrfToken(true);
+    if (refreshedToken) {
+      res = await fetch(url, {
+        ...fetchOptions,
+        method,
+        headers: buildHeaders(refreshedToken),
+        credentials: "include",
+      });
+    }
+  }
 
   if (res.status === 428) {
     const body = (await res.json().catch(() => ({}))) as { redirectTo?: string };
