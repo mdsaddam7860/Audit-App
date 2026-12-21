@@ -20,10 +20,11 @@ function parseCookies(req: Request): Record<string, string> {
 
 export function issueCsrfToken(res: Response): string {
     const token = crypto.randomBytes(32).toString("hex");
+    const isProd = process.env.NODE_ENV === "production";
     res.cookie(CSRF_COOKIE_NAME, token, {
         httpOnly: false,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        sameSite: isProd ? "none" : "lax",
+        secure: isProd,
         path: "/",
         maxAge: 8 * 60 * 60 * 1000,
     });
